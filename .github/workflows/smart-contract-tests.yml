@@ -1,0 +1,102 @@
+name: Smart Contract Tests
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'smart-contracts/**'
+      - '.github/workflows/smart-contract-tests.yml'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'smart-contracts/**'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'smart-contracts/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: smart-contracts
+        run: npm install
+
+      - name: Compile contracts
+        working-directory: smart-contracts
+        run: npx hardhat compile
+
+      - name: Run tests
+        working-directory: smart-contracts
+        run: npx hardhat test
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
+
+      - name: Generate coverage report
+        working-directory: smart-contracts
+        run: npx hardhat coverage
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./smart-contracts/coverage/coverage-final.json
+          flags: smartcontracts
+          name: smart-contracts-coverage
+
+      - name: Check gas reports
+        working-directory: smart-contracts
+        run: npm run test:gas
+        continue-on-error: true
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
+
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: 'smart-contracts/package-lock.json'
+
+      - name: Install dependencies
+        working-directory: smart-contracts
+        run: npm install
+
+      - name: Lint Solidity code
+        working-directory: smart-contracts
+        run: npx solhint 'contracts/**/*.sol'
+
+      - name: Check code formatting
+        working-directory: smart-contracts
+        run: npx prettier --check 'contracts/**/*.sol'
+        continue-on-error: true
+
+  security:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Run Slither analysis
+        uses: crytic/slither-action@v0.3.0
+        with:
+          target: 'smart-contracts/'
+          solc-version: '0.8.19'
+        continue-on-error: true
